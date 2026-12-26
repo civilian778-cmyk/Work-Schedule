@@ -37,6 +37,9 @@ const $=s=>document.getElementById(s),P=n=>String(n).padStart(2,'0'),key=d=>d.ge
 let S={cfg:{payday:10,next:1,big:1,juhu:1,auto:0,from:key(today),wd:[1,2,3,4,5],s:'09:00',e:'18:00',b:60,tax:0,use:{p:1,h:1,e:1},
 y:{2026:{wage:10320,p:4.75,h:3.595,l:13.14,e:0.9},2027:{wage:10700,p:5,h:3.595,l:13.9,e:0.9}}},days:{},ov:{}};
 try{const v=JSON.parse(localStorage.getItem('wagecal'));if(v&&v.cfg)S=v}catch(e){}
+S.cfg.r=S.cfg.r||{p:S.cfg.y[2027].p,h:S.cfg.y[2027].h,l:S.cfg.y[2027].l,e:S.cfg.y[2027].e};
+S.cfg.wage=S.cfg.wage??(S.cfg.y[2026].wage!=10320?S.cfg.y[2026].wage:S.cfg.y[2027].wage);
+for(const o of[S.cfg,...Object.values(S.days)])for(const k of['s','e'])if(o[k])o[k]=o[k].slice(0,5);
 const C=()=>S.cfg,save=()=>{try{localStorage.setItem('wagecal',JSON.stringify(S))}catch(e){$('msg').textContent='저장하지 못했어요. 백업을 만들어 두세요.'}};
 const yr=y=>C().y[Math.min(2027,Math.max(2026,y))];
 const fixed=['01-01','03-01','05-01','05-05','06-06','07-17','08-15','10-03','10-09','12-25'];
@@ -46,14 +49,14 @@ function span(r){if(!r||r.off)return{h:0,n:0};let a=mins(r.s),b=mins(r.e);if(b<=
 function autofill(){const c=C();if(!c.auto||!c.from)return;for(let d=new Date(c.from+'T00:00');d<=today;d.setDate(d.getDate()+1)){const k=key(d);if(!S.days[k]&&c.wd.includes(d.getDay())&&!isHol(k))S.days[k]={s:c.s,e:c.e,b:c.b,auto:1}}save()}
 function calc(y,m){const c=C(),t={hours:0,base:0,ot:0,hol:0,night:0,juhu:0},ym=y+'-'+P(m+1);
  const d=new Date(y,m,1);d.setDate(d.getDate()-(d.getDay()+6)%7);const end=new Date(y,m+1,0);let wk=0;
- for(;d<=end||d.getDay()!=1;d.setDate(d.getDate()+1)){const k=key(d),r=S.days[k],{h,n}=span(r),w=r&&r.wage||yr(d.getFullYear()).wage,hol=isHol(k,r),mine=d.getMonth()==m;
+ for(;d<=end||d.getDay()!=1;d.setDate(d.getDate()+1)){const k=key(d),r=S.days[k],{h,n}=span(r),w=r&&r.wage||c.wage,hol=isHol(k,r),mine=d.getMonth()==m;
   if(d.getDay()==1)wk=0;
   let ot=0;if(!hol){const reg=Math.min(h,8);ot=h-reg+Math.max(0,wk+reg-40)-Math.max(0,wk-40);wk+=reg}
   if(mine&&h){t.hours+=h;t.base+=h*w;if(c.big){t.night+=n*w*.5;if(hol)t.hol+=(Math.min(h,8)*.5+Math.max(0,h-8))*w;else t.ot+=(r.ot!=null?r.ot:ot)*w*.5}}
-  if(d.getDay()==0&&mine&&c.juhu&&wk>=15&&d<=today)t.juhu+=Math.min(wk,40)/5*yr(d.getFullYear()).wage}
+  if(d.getDay()==0&&mine&&c.juhu&&wk>=15&&d<=today)t.juhu+=Math.min(wk,40)/5*c.wage}
  const v=(k,a)=>Math.round(a),f=n=>Math.floor(n/10)*10;
  for(const k of['base','ot','hol','night','juhu'])t[k]=v(k,t[k]);t.etc=v('etc',0);
- const g=t.gross=t.base+t.ot+t.hol+t.night+t.juhu+t.etc,q=yr(y),u=c.use;
+ const g=t.gross=t.base+t.ot+t.hol+t.night+t.juhu+t.etc,q=c.r,u=c.use;
  t.p=v('p',u.p&&g?f(Math.min(6590000,Math.max(410000,g))*q.p/100):0);
  t.h=v('h',u.h?f(g*q.h/100):0);t.l=v('l',u.h?f(t.h*q.l/100):0);t.e=v('e',u.e?f(g*q.e/100):0);t.tax=v('tax',f(g*c.tax/100));
  t.ded=t.p+t.h+t.l+t.e+t.tax;t.net=g-t.ded;return t}
@@ -70,11 +73,12 @@ function draw(){const t=calc(Y,M),ym=Y+'-'+P(M+1),c=C(),pd=new Date(Y,M+ +c.next
  $('slip').innerHTML=`<b>${M+1}월 급여 명세</b>${['base','ot','hol','night','juhu'].map(row).join('')}<div class="r tot">지급액<span>${won(t.gross)}</span></div>${['p','h','l','e','tax'].map(row).join('')}<div class="r tot m">공제액<span>${won(t.ded)}</span></div>`;
  let sum=0,rows='';for(let m=0;m<12;m++){const x=calc(Y,m);if(x.gross){sum+=x.net;rows+=`<div class="r">${m+1}월 (세전 ${won(x.gross)})<span>${won(x.net)}</span></div>`}}
  $('year').innerHTML=(rows||'<p>아직 근무 기록이 없어요. 날짜를 눌러 추가하세요.</p>')+`<div class="r tot">${Y}년 실수령 합계<span>${won(sum)}</span></div>`}
-function settings(){const c=C(),i=(l,k,v,type='number')=>`<label class="r">${l}<input type="${type}" step="any" data-c="${k}" value="${v}"></label>`,ck=(l,k,v)=>`<label class="r">${l}<input type="checkbox" data-c="${k}" ${v?'checked':''}></label>`;
+function settings(){const c=C(),i=(l,k,v,type='number')=>`<label class="r">${l}<input type="${type}" step="${type=='time'?60:'any'}" data-c="${k}" value="${v}"></label>`,ck=(l,k,v)=>`<label class="r">${l}<input type="checkbox" data-c="${k}" ${v?'checked':''}></label>`;
  let h=i('급여일 (일)','payday',c.payday)+`<label class="r">지급 월<select data-c="next"><option value="1">다음 달</option><option value="0" ${+c.next?'':'selected'}>당월</option></select></label>`+ck('5인 이상 사업장 (가산수당 적용)','big',c.big)+ck('주휴수당 (주 15시간 이상, 개근 가정)','juhu',c.juhu)+ck('근무 자동기록','auto',c.auto)+i('자동기록 시작일','from',c.from,'date')+'<div class="r">근무 요일<span>'+[...'일월화수목금토'].map((d,n)=>`<label>${d}<input type="checkbox" data-w="${n}" ${c.wd.includes(n)?'checked':''}></label> `).join('')+'</span></div>'+i('출근','s',c.s,'time')+i('퇴근','e',c.e,'time')+i('휴게 (분)','b',c.b)+i('소득세·지방세 (%)','tax',c.tax)+ck('국민연금 가입','use.p',c.use.p)+ck('건강보험·장기요양 가입','use.h',c.use.h)+ck('고용보험 가입','use.e',c.use.e);
- for(const y of[2026,2027]){h+=`<p><b>${y}년${y==2027?' 이후':''}</b></p>`;for(const[k,l]of[['wage','시급 (원)'],['p','국민연금 (%)'],['h','건강보험 (%)'],['l','장기요양 (건보료의 %)'],['e','고용보험 (%)']])h+=i(l,`y.${y}.${k}`,c.y[y][k])}
+ h+=i('시급 (원)','wage',c.wage)+'<p><b>4대보험 요율</b></p>';
+ for(const[k,l]of[['p','국민연금 (%)'],['h','건강보험 (%)'],['l','장기요양 (건보료의 %)'],['e','고용보험 (%)']])h+=i(l,`r.${k}`,c.r[k]);
  $('set').innerHTML=h}
-function edit(k){const c=C(),r=S.days[k]||{},f=(l,n,v,type='number')=>`<label class="r">${l}<input name="${n}" type="${type}" step="any" value="${v??''}" ${type=='time'?'required':''}></label>`;
+function edit(k){const c=C(),r=S.days[k]||{},f=(l,n,v,type='number')=>`<label class="r">${l}<input name="${n}" type="${type}" step="${type=='time'?60:'any'}" value="${v??''}" ${type=='time'?'required':''}></label>`;
  $('dlg').innerHTML=`<form method="dialog"><b>${k}</b>${f('출근','s',r.s||c.s,'time')}${f('퇴근','e',r.e||c.e,'time')}${f('휴게 (분)','b',r.b??c.b)}${f('이날 시급 (비우면 기본)','wage',r.wage)}${f('연장 시간 (비우면 자동)','ot',r.ot)}<label class="r">휴일 근무<input type="checkbox" name="hol" ${isHol(k,r)?'checked':''}></label><div class="r"><button value="off">휴무 처리</button><span><button value="x" formnovalidate>취소</button> <button class="pri" value="ok">저장</button></span></div></form>`;
  const F=$('dlg').querySelector('form');F.onsubmit=ev=>{const a=ev.submitter.value,E=F.elements,num=n=>E[n].value===''?null:+E[n].value;if(a=='x')return;S.days[k]=a=='off'?{off:1}:{s:E.s.value,e:E.e.value,b:num('b')||0,wage:num('wage'),ot:num('ot'),hol:E.hol.checked?1:0};save();draw()};$('dlg').showModal()}
 $('cal').onclick=e=>{const b=e.target.closest('[data-k]');if(b)edit(b.dataset.k)};
