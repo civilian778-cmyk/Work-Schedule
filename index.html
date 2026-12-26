@@ -1,0 +1,88 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>근무 급여 달력</title>
+<meta name="claude:search" content="달력에 근무 시간을 기록하고 시급, 연장·휴일·야간 가산, 주휴수당, 4대보험 공제를 반영해 월급을 계산하는 앱입니다. 알바 급여 계산기, 근무표로도 쓸 수 있습니다.">
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--ink:#19253d;--mut:#6b7385;--line:#e4e7ee;--ac:#2a63dc;--hol:#d64550;--soft:#edf2fd;color-scheme:light}
+.top{background:#19253d;color:#fff;padding:18px 16px;font-size:22px;font-weight:700}.top small{display:block;font-size:13px;font-weight:400;color:#c5cde0}#prev,#next{background:#edf0f7;border-color:#edf0f7}#now{color:var(--ac);border-color:#c9d6f5}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+main{max-width:760px;margin:auto;padding:12px}
+header{display:flex;align-items:center;gap:8px}h1{font-size:20px;flex:1;margin:0}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}.pri{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+.pay{margin:10px 0;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;color:var(--mut)}.pay b{color:var(--ink)}.pay b{font-size:18px;display:block}.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}.sum div{background:#f7f8fc;border-radius:8px;padding:8px 10px}
+.g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.g>div{text-align:center;color:var(--mut)}
+.d{min-height:66px;padding:3px;text-align:left;font-size:11px;overflow:hidden}
+.d{border-radius:10px}.d.w{background:var(--soft);border-color:#bfd0f5}.d.w b{color:var(--ac)}.d.h span,.g>.h{color:var(--hol)}.d.t{border:2px solid var(--ac)}
+.d b{display:block;font-size:12px}.d i{font-style:normal;color:var(--hol)}
+section,details{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-top:10px}
+summary{cursor:pointer;font-weight:700}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:5px 0}.r input[type=number],.r input[type=date],.r input[type=time]{width:150px;text-align:right}
+.tot{font-weight:700;border-top:1px solid var(--line);padding-top:6px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px;width:min(340px,94vw)}
+textarea{width:100%;height:70px}small{color:var(--mut)}
+</style><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#19253d"><link rel="icon" href="icon-192.png">
+</head><body><div class="top">근무·급여 관리 달력<small>근무 기록, 자동 생성, 급여와 공제 예상액 관리</small></div><main>
+<header><button id="prev" aria-label="이전 달">‹</button><h1 id="title"></h1><button id="now">오늘</button><button id="next" aria-label="다음 달">›</button></header>
+<div class="g" id="cal"></div>
+<div class="pay" id="pay"></div>
+<section id="slip"></section>
+<details><summary>연간 급여 합산</summary><div id="year"></div></details>
+<details><summary>설정 (시급, 급여일, 자동기록, 4대보험)</summary><div id="set"></div></details>
+<details><summary>백업과 복원</summary><p><small>기록은 이 브라우저에만 저장됩니다. 아래 글을 복사해 두면 복원할 수 있어요.</small></p><textarea id="bk" aria-label="백업 데이터"></textarea><button id="ex">백업 만들기</button> <button id="im">붙여넣은 내용으로 복원</button> <small id="msg"></small></details>
+</main><dialog id="dlg"></dialog>
+<script>
+const $=s=>document.getElementById(s),P=n=>String(n).padStart(2,'0'),key=d=>d.getFullYear()+'-'+P(d.getMonth()+1)+'-'+P(d.getDate()),won=n=>Math.round(n).toLocaleString()+'원',today=new Date();
+let S={cfg:{payday:10,next:1,big:1,juhu:1,auto:0,from:key(today),wd:[1,2,3,4,5],s:'09:00',e:'18:00',b:60,tax:0,use:{p:1,h:1,e:1},
+y:{2026:{wage:10320,p:4.75,h:3.595,l:13.14,e:0.9},2027:{wage:10700,p:5,h:3.595,l:13.9,e:0.9}}},days:{},ov:{}};
+try{const v=JSON.parse(localStorage.getItem('wagecal'));if(v&&v.cfg)S=v}catch(e){}
+const C=()=>S.cfg,save=()=>{try{localStorage.setItem('wagecal',JSON.stringify(S))}catch(e){$('msg').textContent='저장하지 못했어요. 백업을 만들어 두세요.'}};
+const yr=y=>C().y[Math.min(2027,Math.max(2026,y))];
+const fixed=['01-01','03-01','05-01','05-05','06-06','07-17','08-15','10-03','10-09','12-25'];
+const isHol=(k,r)=>r&&r.hol!=null?!!r.hol:new Date(k+'T00:00').getDay()==0||fixed.includes(k.slice(5));
+const mins=t=>{const[a,b]=t.split(':');return a*60+ +b};
+function span(r){if(!r||r.off)return{h:0,n:0};let a=mins(r.s),b=mins(r.e);if(b<=a)b+=1440;let n=0;for(const[x,y]of[[0,360],[1320,1800],[2760,2880]])n+=Math.max(0,Math.min(b,y)-Math.max(a,x));const h=Math.max(0,b-a-r.b)/60;return{h,n:Math.min(h,n/60)}}
+function autofill(){const c=C();if(!c.auto||!c.from)return;for(let d=new Date(c.from+'T00:00');d<=today;d.setDate(d.getDate()+1)){const k=key(d);if(!S.days[k]&&c.wd.includes(d.getDay())&&!isHol(k))S.days[k]={s:c.s,e:c.e,b:c.b,auto:1}}save()}
+function calc(y,m){const c=C(),t={hours:0,base:0,ot:0,hol:0,night:0,juhu:0},ym=y+'-'+P(m+1);
+ const d=new Date(y,m,1);d.setDate(d.getDate()-(d.getDay()+6)%7);const end=new Date(y,m+1,0);let wk=0;
+ for(;d<=end||d.getDay()!=1;d.setDate(d.getDate()+1)){const k=key(d),r=S.days[k],{h,n}=span(r),w=r&&r.wage||yr(d.getFullYear()).wage,hol=isHol(k,r),mine=d.getMonth()==m;
+  if(d.getDay()==1)wk=0;
+  let ot=0;if(!hol){const reg=Math.min(h,8);ot=h-reg+Math.max(0,wk+reg-40)-Math.max(0,wk-40);wk+=reg}
+  if(mine&&h){t.hours+=h;t.base+=h*w;if(c.big){t.night+=n*w*.5;if(hol)t.hol+=(Math.min(h,8)*.5+Math.max(0,h-8))*w;else t.ot+=(r.ot!=null?r.ot:ot)*w*.5}}
+  if(d.getDay()==0&&mine&&c.juhu&&wk>=15&&d<=today)t.juhu+=Math.min(wk,40)/5*yr(d.getFullYear()).wage}
+ const v=(k,a)=>Math.round(a),f=n=>Math.floor(n/10)*10;
+ for(const k of['base','ot','hol','night','juhu'])t[k]=v(k,t[k]);t.etc=v('etc',0);
+ const g=t.gross=t.base+t.ot+t.hol+t.night+t.juhu+t.etc,q=yr(y),u=c.use;
+ t.p=v('p',u.p&&g?f(Math.min(6590000,Math.max(410000,g))*q.p/100):0);
+ t.h=v('h',u.h?f(g*q.h/100):0);t.l=v('l',u.h?f(t.h*q.l/100):0);t.e=v('e',u.e?f(g*q.e/100):0);t.tax=v('tax',f(g*c.tax/100));
+ t.ded=t.p+t.h+t.l+t.e+t.tax;t.net=g-t.ded;return t}
+let Y=today.getFullYear(),M=today.getMonth();
+const names={base:'기본급',ot:'연장 가산',hol:'휴일 가산',night:'야간 가산',juhu:'주휴수당',etc:'기타 수당',p:'국민연금',h:'건강보험',l:'장기요양',e:'고용보험',tax:'소득세·지방세'};
+function draw(){const t=calc(Y,M),ym=Y+'-'+P(M+1),c=C(),pd=new Date(Y,M+ +c.next,1),last=new Date(pd.getFullYear(),pd.getMonth()+1,0).getDate(),day=Math.min(c.payday,last);
+ $('title').textContent=Y+'년 '+(M+1)+'월';
+ $('pay').innerHTML=`${M+1}월 급여 요약 (${pd.getMonth()+1}월 ${day}일 지급)<div class="sum"><div>총 근무시간<b>${+t.hours.toFixed(2)}시간</b></div><div>예상 세전 급여<b>${won(t.gross)}</b></div><div>예상 공제액<b>${won(t.ded)}</b></div><div>예상 실수령액<b>${won(t.net)}</b></div></div>`;
+ let h=['일','월','화','수','목','금','토'].map((x,i)=>`<div class="${i?'':'h'}">${x}</div>`).join('')+'<span></span>'.repeat(new Date(Y,M,1).getDay());
+ for(let i=1;i<=new Date(Y,M+1,0).getDate();i++){const k=ym+'-'+P(i),r=S.days[k],x=span(r),isPay=+c.payday&&i==Math.min(c.payday,new Date(Y,M+1,0).getDate());
+  h+=`<button class="d ${x.h?'w':''} ${isHol(k,r)?'h':''} ${k==key(today)?'t':''}" data-k="${k}"><span>${i}</span>${x.h?`<b>${+x.h.toFixed(1)}h</b>${r.s}<br>${r.e}`:r&&r.off?'<br>휴무':''}${isPay?'<br><i>급여일</i>':''}</button>`}
+ $('cal').innerHTML=h;
+ const row=k=>`<div class="r">${names[k]}<span>${won(t[k])}</span></div>`;
+ $('slip').innerHTML=`<b>${M+1}월 급여 명세</b>${['base','ot','hol','night','juhu'].map(row).join('')}<div class="r tot">지급액<span>${won(t.gross)}</span></div>${['p','h','l','e','tax'].map(row).join('')}<div class="r tot m">공제액<span>${won(t.ded)}</span></div>`;
+ let sum=0,rows='';for(let m=0;m<12;m++){const x=calc(Y,m);if(x.gross){sum+=x.net;rows+=`<div class="r">${m+1}월 (세전 ${won(x.gross)})<span>${won(x.net)}</span></div>`}}
+ $('year').innerHTML=(rows||'<p>아직 근무 기록이 없어요. 날짜를 눌러 추가하세요.</p>')+`<div class="r tot">${Y}년 실수령 합계<span>${won(sum)}</span></div>`}
+function settings(){const c=C(),i=(l,k,v,type='number')=>`<label class="r">${l}<input type="${type}" step="any" data-c="${k}" value="${v}"></label>`,ck=(l,k,v)=>`<label class="r">${l}<input type="checkbox" data-c="${k}" ${v?'checked':''}></label>`;
+ let h=i('급여일 (일)','payday',c.payday)+`<label class="r">지급 월<select data-c="next"><option value="1">다음 달</option><option value="0" ${+c.next?'':'selected'}>당월</option></select></label>`+ck('5인 이상 사업장 (가산수당 적용)','big',c.big)+ck('주휴수당 (주 15시간 이상, 개근 가정)','juhu',c.juhu)+ck('근무 자동기록','auto',c.auto)+i('자동기록 시작일','from',c.from,'date')+'<div class="r">근무 요일<span>'+[...'일월화수목금토'].map((d,n)=>`<label>${d}<input type="checkbox" data-w="${n}" ${c.wd.includes(n)?'checked':''}></label> `).join('')+'</span></div>'+i('출근','s',c.s,'time')+i('퇴근','e',c.e,'time')+i('휴게 (분)','b',c.b)+i('소득세·지방세 (%)','tax',c.tax)+ck('국민연금 가입','use.p',c.use.p)+ck('건강보험·장기요양 가입','use.h',c.use.h)+ck('고용보험 가입','use.e',c.use.e);
+ for(const y of[2026,2027]){h+=`<p><b>${y}년${y==2027?' 이후':''}</b></p>`;for(const[k,l]of[['wage','시급 (원)'],['p','국민연금 (%)'],['h','건강보험 (%)'],['l','장기요양 (건보료의 %)'],['e','고용보험 (%)']])h+=i(l,`y.${y}.${k}`,c.y[y][k])}
+ $('set').innerHTML=h}
+function edit(k){const c=C(),r=S.days[k]||{},f=(l,n,v,type='number')=>`<label class="r">${l}<input name="${n}" type="${type}" step="any" value="${v??''}" ${type=='time'?'required':''}></label>`;
+ $('dlg').innerHTML=`<form method="dialog"><b>${k}</b>${f('출근','s',r.s||c.s,'time')}${f('퇴근','e',r.e||c.e,'time')}${f('휴게 (분)','b',r.b??c.b)}${f('이날 시급 (비우면 기본)','wage',r.wage)}${f('연장 시간 (비우면 자동)','ot',r.ot)}<label class="r">휴일 근무<input type="checkbox" name="hol" ${isHol(k,r)?'checked':''}></label><div class="r"><button value="off">휴무 처리</button><span><button value="x" formnovalidate>취소</button> <button class="pri" value="ok">저장</button></span></div></form>`;
+ const F=$('dlg').querySelector('form');F.onsubmit=ev=>{const a=ev.submitter.value,E=F.elements,num=n=>E[n].value===''?null:+E[n].value;if(a=='x')return;S.days[k]=a=='off'?{off:1}:{s:E.s.value,e:E.e.value,b:num('b')||0,wage:num('wage'),ot:num('ot'),hol:E.hol.checked?1:0};save();draw()};$('dlg').showModal()}
+$('cal').onclick=e=>{const b=e.target.closest('[data-k]');if(b)edit(b.dataset.k)};
+$('set').onchange=e=>{const el=e.target,c=C();if(el.dataset.w){const n=+el.dataset.w;c.wd=c.wd.filter(x=>x!=n);if(el.checked)c.wd.push(n)}else{const path=el.dataset.c.split('.'),last=path.pop(),o=path.reduce((a,b)=>a[b],c);o[last]=el.type=='checkbox'?+el.checked:el.type=='number'?+el.value:el.value}save();autofill();draw()};
+const move=n=>{const d=new Date(Y,M+n,1);Y=d.getFullYear();M=d.getMonth();draw()};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);$('now').onclick=()=>{Y=today.getFullYear();M=today.getMonth();draw()};
+$('ex').onclick=()=>{$('bk').value=JSON.stringify(S);$('bk').select()};
+$('im').onclick=()=>{try{const v=JSON.parse($('bk').value);if(!v.cfg.y||!v.days||!v.ov)throw 0;S=v;save();settings();draw();$('msg').textContent='복원했어요.'}catch(e){$('msg').textContent='백업 글 전체를 붙여넣어 주세요.'}};
+autofill();settings();draw();
+</script><script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
